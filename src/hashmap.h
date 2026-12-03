@@ -18,8 +18,15 @@ class hashmap
 {
     private:
     Hashnode* array[1000];
-    int hashfunction(string word);
+    int hashfunction(string word); //convert it into hashcode
     public:
+    hashmap()
+    {
+        for(int i = 0; i < 1000; i++)
+        {
+            array[i]= nullptr; //setting every index of array to null
+        }
+    }
     void insert(string word, string file_name);
     Hashnode* search(string word);
     int get_document_count(string word);
