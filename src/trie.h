@@ -1,4 +1,5 @@
 #include <iostream>
+#include <vector>
 using namespace std;
 struct trienode
 { 
@@ -9,6 +10,8 @@ class trie
 {
     private: //root is private so that no other fucntion should be able to access root directly
     trienode *root; //starting point of the trie root tree 
+    void collectWords(trienode* node, string currentWord, vector<string>& results);  //a helper recursive function 
+    // which helps to collect words "suggestions" using DFS 
     public:
     trie() //constructor
     {
@@ -21,5 +24,5 @@ class trie
         newnode->isEndOfWord = false; //initally is false, when the word is complete, it become true
     }
     void insert(string word); //inserts letter by letter of the word into the trie 
-    void autocomplete(string prefix); //
+    vector<string> autocomplete(string prefix);
 };
