@@ -1,4 +1,6 @@
 #include <iostream>
+#pragma once
+#include <string>
 #include <vector>
 using namespace std;
 struct trienode
