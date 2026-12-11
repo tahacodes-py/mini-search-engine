@@ -9,3 +9,4 @@
 using namespace std;
 string CleanWord(string word);
 bool Read_File(string File_Path,hashmap& h,trie &hs);
+int Read_Folder(string folder_path, hashmap&, trie& );
