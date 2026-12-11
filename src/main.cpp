@@ -13,11 +13,13 @@ int main()
     // autocomplete("app"): 
     hashmap h;
     trie t;
-    if (!Read_File("a.txt", h, t))
+    int n = Read_Folder("data", h, t);
+    if (n < 0)
     {
-        cout << "could not open file" << endl;
+        cout << "could not open folder" << endl;
         return 1;
     }
+cout << "files loaded: " << n << endl;
     cout << "apple: " << h.get_document_count("apple") << endl;
     cout << "cat: " << h.get_document_count("cat") << endl;
     cout << "bird: " << h.get_document_count("bird") << endl;
