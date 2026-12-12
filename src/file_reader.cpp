@@ -23,45 +23,49 @@ string CleanWord(string word)
     }
     return word1;
 }
-bool Read_File(string File_Path,hashmap& h,trie &hs) //reads and adds every word in the hashmap 
+bool Read_File(string File_Path, hashmap& h, trie& hs, vector<DocInfo>& docs) // vector of Document info added which 
+//is treated like an ectra parameter 
 {
-    ifstream file(File_Path); //opening a file using fstream
-    if (!file.is_open()) //to bascially check that the file has actually opened
+    ifstream file(File_Path);
+    if (!file.is_open())
     {
         return false;
     }
+    int wordCount = 0; // NEW: counts only words that get indexed
     string token;
-    while (file >> token) //loooping through the 
+    while (file >> token)
+    {
+        string clean = CleanWord(token);
+        if (clean.empty())
         {
-            string clean = CleanWord(token);
-            if (clean.empty()) //basically skips empty results 
-            {
-                continue;
-            }
-            h.insert(clean, File_Path);//after cleaning, insert the word into hashmap 
-            hs.insert(clean); //ading clean word to trie as well 
+            continue;
         }
-        //after inserting since the process is done, we will return true 
-        return true;
+        h.insert(clean, File_Path);
+        hs.insert(clean);
+        wordCount++; // NEW: one more indexed word
+    }
+    docs.push_back({File_Path, wordCount}); // NEW: save this file's total
+    return true;
 }
-int Read_Folder(string folder_path, hashmap& h, trie& t)
+int Read_Folder(string folder_path, hashmap& h, trie& t, vector<DocInfo>& docs) // CHANGED: extra parameter
 {
-    if (!fs::exists(folder_path) || !fs::is_directory(folder_path)) //to check if the file is actually present or not?
+    if (!fs::exists(folder_path) || !fs::is_directory(folder_path))
     {
         return -1;
     }
 
-    int count = 0; //return the number of the read txt files 
+    int count = 0;
     for (const auto& entry : fs::directory_iterator(folder_path))
     {
         if (!entry.is_regular_file() || entry.path().extension() != ".txt")
-        { //if the file is not a txt file, let it continue, otherwise loop thru the file
+        {
             continue;
         }
-        if (Read_File(entry.path().string(), h, t))
+        if (Read_File(entry.path().string(), h, t, docs)) // CHANGED: pass docs through
         {
-            count++; //counts files that were read sucessfully 
+            count++;
         }
     }
     return count;
 }
+//tells total words per dcoument for TF/IDF file

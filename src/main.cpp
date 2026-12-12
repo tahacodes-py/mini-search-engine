@@ -6,20 +6,20 @@
 using namespace std;
 int main()
 {
-    // PREDICTIONS:
-    // apple count: 
-    // cat count:   
-    // bird count:  
-    // autocomplete("app"): 
     hashmap h;
     trie t;
-    int n = Read_Folder("data", h, t);
+    vector<DocInfo> docs;
+    int n = Read_Folder("data", h, t, docs);
     if (n < 0)
     {
         cout << "could not open folder" << endl;
         return 1;
     }
-cout << "files loaded: " << n << endl;
+    cout << "files loaded: " << n << endl;
+    for (size_t i = 0; i < docs.size(); i++)
+    {
+        cout << docs[i].filename << ": " << docs[i].wordCount << endl;
+    }
     cout << "apple: " << h.get_document_count("apple") << endl;
     cout << "cat: " << h.get_document_count("cat") << endl;
     cout << "bird: " << h.get_document_count("bird") << endl;
