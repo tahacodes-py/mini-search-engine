@@ -3,6 +3,7 @@
 #include "hashmap.h"
 #include "trie.h"
 #include "file_reader.h"
+#include "tfidf.h"
 using namespace std;
 int main()
 {
@@ -28,5 +29,11 @@ int main()
     {
         cout << results[i] << endl;
     }
-    return 0;
+
+    vector<ScoredDoc> r = computeTfIdf("apple", h, docs);
+    for (size_t i = 0; i < r.size(); i++)
+    {
+        cout << r[i].file_name << ": " << r[i].score << endl;
+    }
+    return 0;   // always the LAST line
 }
