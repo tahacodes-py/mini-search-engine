@@ -1,59 +1,87 @@
-#include <iostream>
-#include <vector>
+#include <algorithm>
+#include <cctype>
 #include "trie.h"
 using namespace std;
-void trie :: insert(string word)
+void trie::destroy(trienode* node)
 {
-    trienode *current = root; //pointer starting at the root
-    for(int i=0; i< word.length();i++)
+    if (node == nullptr)
     {
-        int index = word[i] - 'a';  // convert letter to 0-25
-        if (current->children[index] == nullptr) //true->letter doesnt exists, have to make a new node and attach it
-        {
-            trienode *newnode = new trienode;
-            for(int j = 0; j < 26; j++)
-                newnode->children[j] = nullptr;
-            newnode->isEndOfWord = false;
-            current->children[index] = newnode;  // attach FIRST
-            current = current->children[index];  // move AFTER
-// attach to current
-        }
-        else
-        {
-            current = current->children[index]; //just move forward to existing node 
-        }
+        return;
     }
-    current->isEndOfWord = true; //after the word ends, end of word changes to true
+    for (int i = 0; i < 26; i++)
+    {
+        destroy(node->children[i]);
+    }
+    delete node;
 }
-vector<string> trie :: autocomplete(string prefix)
+void trie::insert(string word)
 {
-    vector<string> results;  // empty vector to store suggestions
-    trienode* current = root; //for traversing through the array
-    for(int i = 0; i < prefix.length(); i++)
+    for (size_t i = 0; i < word.size(); i++)
     {
-        int index = prefix[i] - 'a';
-        if(current->children[index] == nullptr)
+        if (word[i] < 'a' || word[i] > 'z')
         {
-            return results;  // prefix not found, return empty
+            return;                                                                 // reject before creating any nodes
         }
-        current = current->children[index];  // just move forward
     }
-// current is now at the end of the prefix
-    collectWords(current, prefix, results);
-    return results;
-}
-void trie ::  collectWords(trienode* node, string currentWord, vector<string>& results)//recursive function 
-{
-    if(node->isEndOfWord == true)
+    trienode* current = root;
+    for (size_t i = 0; i < word.size(); i++)
     {
-        results.push_back(currentWord);
-    }
-    for(int i = 0; i < 26; i++)
-    {
-        if(node->children[i] != nullptr)
+        int index = word[i] - 'a';
+        if (current->children[index] == nullptr)
         {
-            char letter = 'a' + i;
-            collectWords(node->children[i], currentWord + letter, results);
+            current->children[index] = new trienode();
+        }
+        current = current->children[index];
+    }
+    current->isEndOfWord = true;
+    current->freq++;
+}
+vector<string> trie::autocomplete(string prefix, int k)
+{
+    vector<string> out;
+    string p;
+    trienode* current = root;
+    for (size_t i = 0; i < prefix.size(); i++)
+    {
+        char c = static_cast<char>(tolower(static_cast<unsigned char>(prefix[i])));
+        if (c < 'a' || c > 'z')
+        {
+            return out;                                                             // bad character: no suggestions, no crash
+        }
+        p += c;
+        current = current->children[c - 'a'];
+        if (current == nullptr)
+        {
+            return out;
+        }
+    }
+    vector<pair<string,int>> found;
+    collectWords(current, p, found);
+    sort(found.begin(), found.end(), [](const pair<string,int>& a, const pair<string,int>& b)
+    {
+        if (a.second != b.second)
+        {
+            return a.second > b.second;                                             // higher frequency first
+        }
+        return a.first < b.first;                                                   // tie: alphabetical
+    });
+    for (size_t i = 0; i < found.size() && (int)i < k; i++)
+    {
+        out.push_back(found[i].first);
+    }
+    return out;
+}
+void trie::collectWords(trienode* node, string currentWord, vector<pair<string,int>>& results)
+{
+    if (node->isEndOfWord)
+    {
+        results.push_back({currentWord, node->freq});
+    }
+    for (int i = 0; i < 26; i++)
+    {
+        if (node->children[i] != nullptr)
+        {
+            collectWords(node->children[i], currentWord + static_cast<char>('a' + i), results);
         }
     }
 }
