@@ -5,7 +5,7 @@ using namespace std;
 vector<ScoredDoc> computeTfIdf(string word, hashmap& h, vector<DocInfo>& docs)
 {
     vector<ScoredDoc> results;
-    Hashnode* node = h.search(word);
+    const Hashnode* node = h.search(word);
     if(node == nullptr)
     {
         return results;

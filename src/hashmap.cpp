@@ -1,27 +1,76 @@
-#include <iostream>
 #include "hashmap.h"
-#include <string>
 using namespace std;
-int hashmap:: hashfunction(string word) 
-{
-    int hash = 0;
-    for(size_t i = 0; i < word.length() ; i++)
-    {
-        hash = (hash * 31 + static_cast<unsigned char>(word[i])) % 1000; //hashing fucntion 
-    }
-    return hash; //returns the hash integer
-}
-void hashmap::insert(string word, string file_name)
-{
-    int slot_num = hashfunction(word);
 
-    // Part B: walk the chain looking for the word
-    Hashnode* temp = array[slot_num];
+hashmap::hashmap(std::size_t initialBuckets)
+    : table(initialBuckets, nullptr), uniqueWords(0)
+{
+}
+
+hashmap::~hashmap()
+{
+    for (size_t i = 0; i < table.size(); i++)
+    {
+        Hashnode* node = table[i];
+        while (node != nullptr)
+        {
+            DocEntry* doc = node->doc_list;
+            while (doc != nullptr)
+            {
+                DocEntry* nextDoc = doc->next;
+                delete doc;
+                doc = nextDoc;
+            }
+            Hashnode* nextNode = node->next;
+            delete node;
+            node = nextNode;
+        }
+    }
+}
+
+size_t hashmap::hashfunction(const string& word, size_t bucketCount) const
+{
+    size_t hash = 0;
+    for (size_t i = 0; i < word.size(); i++)
+    {
+        hash = hash * 31 + static_cast<unsigned char>(word[i]);   // size_t: wraps safely
+    }
+    return hash % bucketCount;
+}
+
+void hashmap::rehash()
+{
+    size_t newCount = table.size() * 2 + 1;
+    vector<Hashnode*> newTable(newCount, nullptr);
+
+    for (size_t i = 0; i < table.size(); i++)
+    {
+        Hashnode* node = table[i];
+        while (node != nullptr)
+        {
+            Hashnode* nextNode = node->next;                    // save before relinking
+            size_t idx = hashfunction(node->word, newCount);
+            node->next = newTable[idx];                         // push onto the new chain
+            newTable[idx] = node;
+            node = nextNode;
+        }
+    }
+    table.swap(newTable);                                       // old vector freed here
+}
+
+void hashmap::insert(const string& word, const string& file_name)
+{
+    if (word.empty() || file_name.empty())
+    {
+        return;                                                 // nothing to index
+    }
+
+    size_t slot = hashfunction(word, table.size());
+
+    Hashnode* temp = table[slot];
     while (temp != nullptr)
     {
         if (temp->word == word)
         {
-            // Part C: word exists, so look for the file in its doc list
             DocEntry* doc = temp->doc_list;
             while (doc != nullptr)
             {
@@ -33,50 +82,47 @@ void hashmap::insert(string word, string file_name)
                 doc = doc->next;
             }
             // word exists but this file is new for it
-            DocEntry* newDoc = new DocEntry();
-            newDoc->filename = file_name;
-            newDoc->frequency = 1;
-            newDoc->next = temp->doc_list;
+            DocEntry* newDoc = new DocEntry{file_name, 1, temp->doc_list};
             temp->doc_list = newDoc;
             temp->document_count++;
             return;
         }
-        temp = temp->next;   // outside the if: runs for every non-matching node
+        temp = temp->next;
     }
 
-    // Part D: loop finished, so the word is not in the chain
-    DocEntry* newDoc = new DocEntry();
-    newDoc->filename = file_name;
-    newDoc->frequency = 1;
-    newDoc->next = nullptr;
+    // word is not in the chain: create it
+    DocEntry* newDoc = new DocEntry{file_name, 1, nullptr};
+    Hashnode* newNode = new Hashnode{word, newDoc, 1, table[slot]};
+    table[slot] = newNode;
+    uniqueWords++;
 
-    Hashnode* newNode = new Hashnode();
-    newNode->word = word;
-    newNode->doc_list = newDoc;
-    newNode->document_count = 1;
-    newNode->next = array[slot_num];   // point at the old front of the chain
-    array[slot_num] = newNode;         // now become the front
+    if (uniqueWords > table.size() * 3 / 4)    // load factor > 0.75
+    {
+        rehash();
+    }
 }
-Hashnode* hashmap ::search(string word) //returns pointer of the type hashnode
-{ //traverses thru the array, finds the word matching the target, returns its pointer 
-    int slot_num = hashfunction(word);                  // the first line of insert
-    Hashnode* temp = array[slot_num];    // the Part B pointer
-    while (temp != nullptr)              // the Part B loop line
+
+const Hashnode* hashmap::search(const string& word) const
+{
+    size_t slot = hashfunction(word, table.size());
+    const Hashnode* temp = table[slot];
+    while (temp != nullptr)
     {
         if (temp->word == word)
         {
-            return temp;                       // here's the only part that differs
+            return temp;
         }
-        temp = temp->next;               // the advance line, outside the if
+        temp = temp->next;
     }
     return nullptr;
 }
-int hashmap::get_document_count(string word)
+
+int hashmap::get_document_count(const string& word) const
 {
-    Hashnode* node = search(word);       
-    if (node == nullptr)                    // the "not found" case, checked FIRST
+    const Hashnode* node = search(word);
+    if (node == nullptr)
     {
-        return 0 ;              // what number means "no documents"?
+        return 0;
     }
-    return node->document_count;               // found: which field of the node?
+    return node->document_count;
 }

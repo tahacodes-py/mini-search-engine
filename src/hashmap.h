@@ -1,33 +1,47 @@
-#pragma once //tells the compiler to include this file only once even if it is called multiple times 
+#pragma once
 #include <string>
-using namespace std;
+#include <vector>
+#include <cstddef>
+
 struct DocEntry
 {
-    string filename;
+    std::string filename;
     int frequency;
-    DocEntry *next;
+    DocEntry* next;
 };
+
 struct Hashnode
 {
-    string word;
-    DocEntry *doc_list;
+    std::string word;
+    DocEntry* doc_list;
     int document_count;
-    Hashnode *next;
+    Hashnode* next;
 };
+
 class hashmap
 {
-    private:
-    Hashnode* array[1000];
-    int hashfunction(string word); //convert it into hashcode
-    public:
-    hashmap()
+private:
+    std::vector<Hashnode*> table;      // buckets live on the heap, so the table can grow
+    std::size_t uniqueWords;           // how many distinct words are stored
+
+    std::size_t hashfunction(const std::string& word, std::size_t bucketCount) const;
+    void rehash();                     // grow the table and re-place every word
+
+public:
+    explicit hashmap(std::size_t initialBuckets = 1009);   // 1009 is prime
+    ~hashmap();
+    hashmap(const hashmap&) = delete;              // a copy would double-free
+    hashmap& operator=(const hashmap&) = delete;
+
+    void insert(const std::string& word, const std::string& file_name);
+    const Hashnode* search(const std::string& word) const;   // read-only view
+    int get_document_count(const std::string& word) const;
+
+    std::size_t size() const { return uniqueWords; }
+    std::size_t bucket_count() const { return table.size(); }
+    double load_factor() const
     {
-        for(int i = 0; i < 1000; i++)
-        {
-            array[i]= nullptr; //setting every index of array to null
-        }
+        return table.empty() ? 0.0
+                             : static_cast<double>(uniqueWords) / table.size();
     }
-    void insert(string word, string file_name);
-    Hashnode* search(string word);
-    int get_document_count(string word);
 };
