@@ -1,23 +1,27 @@
-//what does file reader do?
-//opens a particular file,reads one word at a time,cleans each word,and 
-// sends each word to trie and hashmap.cpp(records how many times word has appeared)
-//trie  adds it to autocomplete tree 
 #pragma once
 #include <string>
 #include <vector>
-#include <filesystem> //helps in listing file c++ library
 #include "hashmap.h"
 #include "trie.h"
-using namespace std;
-struct DocInfo //bundles 2 facts about a single file 
-//1. file name
-//2. how many words are there
+
+// One indexed file: its path and how many words were indexed from it.
+struct DocInfo
 {
-    string filename; //file name
-    int wordCount; //word count of that file
+    std::string filename;
+    int wordCount;
 };
-string CleanWord(string word);
-bool Read_File(string File_Path, hashmap& h, trie& hs, vector<DocInfo>& docs);
-int Read_Folder(string folder_path, hashmap& h, trie& t, vector<DocInfo>& docs); //it loads every .txt file in a folder into your 
-//HashMap and Trie, so you don't have to do it file by file.
-//it doesn't load them simultaneously. It goes through them one after another in a loop, calling Read_File on each
+
+// Splits text into lowercase a-z words. Any non-letter ends a word
+// ("well-known" -> well, known). Apostrophes are dropped ("don't" -> dont).
+// Used for indexing AND for queries, so the two always agree.
+std::vector<std::string> Tokenize(const std::string& text);
+
+// Reads one file into the HashMap and Trie.
+// Returns false if the file can't be opened. A file with no indexable words
+// is read but NOT added to `docs`, so it doesn't count toward N in IDF.
+bool Read_File(const std::string& File_Path, hashmap& h, trie& t, std::vector<DocInfo>& docs);
+
+// Reads every .txt/.TXT file under folder_path (subfolders included).
+// Returns how many files were actually indexed (so it equals the number of
+// entries added to `docs`), or -1 if the folder can't be opened.
+int Read_Folder(const std::string& folder_path, hashmap& h, trie& t, std::vector<DocInfo>& docs);

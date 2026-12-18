@@ -1,71 +1,109 @@
-#include <iostream>
-#include "file_reader.h"
-#include <filesystem>
 #include <cctype>
-#include<fstream>
-#include <vector>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
+#include "file_reader.h"
 using namespace std;
 namespace fs = std::filesystem;
-string CleanWord(string word)
+
+vector<string> Tokenize(const string& text)
 {
-    string word1;
-    for(size_t i=0; i< word.size(); i++)
+    vector<string> words;
+    string current;
+    for (size_t i = 0; i < text.size(); i++)
     {
-        unsigned char c = word[i];
-        if(isalpha(static_cast<unsigned char>(c))) //tocheck is the string contains and alphabet
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (isalpha(c))
         {
-            word1 += static_cast<char>(tolower(c)); //adding lower case letter to the new string 
+            current.push_back(static_cast<char>(tolower(c)));
         }
-        else
+        else if (c == '\'')
         {
-            continue;
+            continue;                       // join: don't -> dont
+        }
+        else if (!current.empty())
+        {
+            words.push_back(current);       // any other character ends the word
+            current.clear();
         }
     }
-    return word1;
+    if (!current.empty())
+    {
+        words.push_back(current);
+    }
+    return words;
 }
-bool Read_File(string File_Path, hashmap& h, trie& hs, vector<DocInfo>& docs) // vector of Document info added which 
-//is treated like an ectra parameter 
+
+bool Read_File(const string& File_Path, hashmap& h, trie& t, vector<DocInfo>& docs)
 {
     ifstream file(File_Path);
     if (!file.is_open())
     {
         return false;
     }
-    int wordCount = 0; // NEW: counts only words that get indexed
-    string token;
-    while (file >> token)
+
+    int wordCount = 0;                      // counts only words that were indexed
+    string line;
+    while (getline(file, line))
     {
-        string clean = CleanWord(token);
-        if (clean.empty())
+        for (const string& w : Tokenize(line))
         {
-            continue;
+            h.insert(w, File_Path);
+            t.insert(w);
+            wordCount++;
         }
-        h.insert(clean, File_Path);
-        hs.insert(clean);
-        wordCount++; // NEW: one more indexed word
     }
-    docs.push_back({File_Path, wordCount}); // NEW: save this file's total
+
+    if (wordCount > 0)
+    {
+        docs.push_back({File_Path, wordCount});   // empty files don't count toward N
+    }
     return true;
 }
-int Read_Folder(string folder_path, hashmap& h, trie& t, vector<DocInfo>& docs) // CHANGED: extra parameter
+
+int Read_Folder(const string& folder_path, hashmap& h, trie& t, vector<DocInfo>& docs)
 {
-    if (!fs::exists(folder_path) || !fs::is_directory(folder_path))
+    error_code ec;
+    if (!fs::is_directory(folder_path, ec) || ec)
+    {
+        return -1;
+    }
+
+    fs::recursive_directory_iterator it(folder_path,
+                                        fs::directory_options::skip_permission_denied, ec);
+    fs::recursive_directory_iterator end;
+    if (ec)
     {
         return -1;
     }
 
     int count = 0;
-    for (const auto& entry : fs::directory_iterator(folder_path))
+    for (; it != end; it.increment(ec))
     {
-        if (!entry.is_regular_file() || entry.path().extension() != ".txt")
+        if (ec)
+        {
+            break;                          // stop cleanly on a filesystem error
+        }
+        if (!it->is_regular_file(ec) || ec)
         {
             continue;
         }
-        if (Read_File(entry.path().string(), h, t, docs)) // CHANGED: pass docs through
+
+        string ext = it->path().extension().string();
+        for (char& ch : ext)
         {
-            count++;
+            ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+        }
+        if (ext != ".txt")
+        {
+            continue;
+        }
+
+        size_t before = docs.size();
+        if (Read_File(it->path().string(), h, t, docs) && docs.size() > before)
+        {
+            count++;                        // only files that contributed words
         }
     }
     return count;
 }
-//tells total words per dcoument for TF/IDF file

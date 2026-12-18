@@ -1,30 +1,42 @@
 #pragma once
 #include <vector>
-#include "tfidf.h"   // gives us ScoredDoc (file_name + score)
-using namespace std;
+#include "tfidf.h"   // gives us ScoredDoc
 
 struct avlnode
 {
-    ScoredDoc data;    // the file name and its TF-IDF score
-    avlnode* left;      // lower scores go left
-    avlnode* right;     // higher scores go right
-    int height;         // height of the subtree under this node
+    ScoredDoc data;
+    avlnode* left;
+    avlnode* right;
+    int height;
+
+    explicit avlnode(const ScoredDoc& d)
+        : data(d), left(nullptr), right(nullptr), height(1) {}
 };
+
 class avltree
 {
 private:
-    avlnode* root;      // top of the tree, hidden like Trie's root
-    int height(avlnode* n);                       // height of a node (0 if nullptr)
-    int balanceFactor(avlnode* n);                // left height - right height
-    avlnode* rotateRight(avlnode* y);             // fixes the LL case
-    avlnode* rotateLeft(avlnode* x);              // fixes the RR case
-    avlnode* insertNode(avlnode* node, ScoredDoc d);                // recursive insert + rebalance
-    void collect(avlnode* node, vector<ScoredDoc>& out);            // recursive traversal
+    avlnode* root;
+
+    static int height(const avlnode* n);
+    static int balanceFactor(const avlnode* n);
+    static void updateHeight(avlnode* n);
+    static avlnode* rotateRight(avlnode* y);
+    static avlnode* rotateLeft(avlnode* x);
+    static avlnode* insertNode(avlnode* node, const ScoredDoc& d);
+    static void destroy(avlnode* n);
+    void collect(const avlnode* node, std::vector<ScoredDoc>& out) const;
+    void collectTopK(const avlnode* node, std::vector<ScoredDoc>& out, int& remaining) const;
+
 public:
-    avltree()           // constructor: an empty tree
-    {
-        root = nullptr;
-    }
-    void insert(ScoredDoc d);                     // public entry point
-    vector<ScoredDoc> getSorted();                // results, highest score first
+    avltree() : root(nullptr) {}
+    ~avltree();
+    avltree(const avltree&) = delete;              // a copy would double-free
+    avltree& operator=(const avltree&) = delete;
+
+    void insert(const ScoredDoc& d);
+    std::vector<ScoredDoc> getSorted() const;      // all results, highest score first
+    std::vector<ScoredDoc> getTopK(int k) const;   // first k only, stops early
+    void clear();
+    int treeHeight() const { return height(root); }
 };
