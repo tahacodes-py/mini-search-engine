@@ -1,6 +1,7 @@
 #include <cctype>
 #include <cmath>
 #include <algorithm>
+#include <unordered_set>
 #include "tfidf.h"
 
 // ---------- query cleaning ----------
@@ -24,6 +25,23 @@ std::string cleanQuery(const std::string& raw)
 static double idfValue(double N, double df)
 {
     return std::log((N + 1.0) / (df + 1.0)) + 1.0;
+}
+
+// Function words skipped during multi-term queries so they don't dominate
+// ranking (with smoothed IDF, df == N gives weight 1.0, not 0).
+static bool isStopWord(const std::string& w)
+{
+    static const std::unordered_set<std::string> stop = {
+        "the", "a", "an", "and", "or", "but", "if", "in", "on", "at", "to", "for",
+        "of", "with", "by", "from", "is", "was", "are", "were", "be", "been", "being",
+        "it", "its", "this", "that", "these", "those", "as", "he", "she", "they",
+        "we", "you", "i", "his", "her", "their", "our", "my", "me", "him", "them",
+        "have", "has", "had", "not", "no", "so", "up", "out", "do", "did", "which",
+        "who", "what", "when", "where", "why", "how", "will", "would", "shall", "should",
+        "can", "could", "may", "might", "must", "there", "here", "than", "then", "also",
+        "very", "just", "about", "into", "over", "after", "before", "between"
+    };
+    return stop.count(w) > 0;
 }
 
 // ---------- single-term TF-IDF ----------
@@ -51,7 +69,7 @@ std::vector<ScoredDoc> computeTfIdf(const std::string& word,
     {
         auto it = fileWordCount.find(d->filename);
         if (it == fileWordCount.end() || it->second <= 0)
-            continue;                                   // missing or empty file -> skip
+            continue;
 
         double tf = static_cast<double>(d->frequency) / static_cast<double>(it->second);
         results.push_back({d->filename, tf * idf});
@@ -67,16 +85,28 @@ std::vector<ScoredDoc> computeTfIdfMulti(const std::vector<std::string>& words,
                                          const std::vector<DocInfo>& docs,
                                          const std::unordered_map<std::string, int>& fileWordCount)
 {
-    // 1. clean every term, drop empties, drop duplicates
+    // 1. clean every term, drop empties, separate stop-words and content words
     std::vector<std::string> terms;
+    std::vector<std::string> stopOnly;
+
     for (const std::string& raw : words)
     {
         std::string q = cleanQuery(raw);
-        if (q.empty())
+        if (q.empty()) continue;
+        if (isStopWord(q))
+        {
+            if (std::find(stopOnly.begin(), stopOnly.end(), q) == stopOnly.end())
+                stopOnly.push_back(q);
             continue;
+        }
         if (std::find(terms.begin(), terms.end(), q) == terms.end())
             terms.push_back(q);
     }
+
+    // Fallback: if the query is ONLY stop-words, search them instead of
+    // falsely reporting "no single document contains all query terms".
+    if (terms.empty())
+        terms = stopOnly;
 
     std::vector<ScoredDoc> results;
     if (terms.empty())

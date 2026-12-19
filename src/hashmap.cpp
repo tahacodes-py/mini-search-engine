@@ -2,7 +2,7 @@
 using namespace std;
 
 hashmap::hashmap(std::size_t initialBuckets)
-    : table(initialBuckets, nullptr), uniqueWords(0)
+    : table(initialBuckets < 17 ? 17 : initialBuckets, nullptr), uniqueWords(0)
 {
 }
 
@@ -32,7 +32,7 @@ size_t hashmap::hashfunction(const string& word, size_t bucketCount) const
     size_t hash = 0;
     for (size_t i = 0; i < word.size(); i++)
     {
-        hash = hash * 31 + static_cast<unsigned char>(word[i]);   // size_t: wraps safely
+        hash = hash * 31 + static_cast<unsigned char>(word[i]);
     }
     return hash % bucketCount;
 }
@@ -47,21 +47,21 @@ void hashmap::rehash()
         Hashnode* node = table[i];
         while (node != nullptr)
         {
-            Hashnode* nextNode = node->next;                    // save before relinking
+            Hashnode* nextNode = node->next;
             size_t idx = hashfunction(node->word, newCount);
-            node->next = newTable[idx];                         // push onto the new chain
+            node->next = newTable[idx];
             newTable[idx] = node;
             node = nextNode;
         }
     }
-    table.swap(newTable);                                       // old vector freed here
+    table.swap(newTable);
 }
 
 void hashmap::insert(const string& word, const string& file_name)
 {
     if (word.empty() || file_name.empty())
     {
-        return;                                                 // nothing to index
+        return;
     }
 
     size_t slot = hashfunction(word, table.size());
@@ -71,18 +71,17 @@ void hashmap::insert(const string& word, const string& file_name)
     {
         if (temp->word == word)
         {
-            DocEntry* doc = temp->doc_list;
-            while (doc != nullptr)
+            // Files are indexed one at a time, so if this file already has
+            // an entry for the word, it MUST be the head of doc_list.
+            DocEntry* head = temp->doc_list;
+            if (head != nullptr && head->filename == file_name)
             {
-                if (doc->filename == file_name)
-                {
-                    doc->frequency++;
-                    return;
-                }
-                doc = doc->next;
+                head->frequency++;
+                return;
             }
-            // word exists but this file is new for it
-            DocEntry* newDoc = new DocEntry{file_name, 1, temp->doc_list};
+
+            // First appearance of this word in the current file -> prepend.
+            DocEntry* newDoc = new DocEntry{file_name, 1, head};
             temp->doc_list = newDoc;
             temp->document_count++;
             return;
@@ -90,13 +89,13 @@ void hashmap::insert(const string& word, const string& file_name)
         temp = temp->next;
     }
 
-    // word is not in the chain: create it
+    // Word is not in the chain: create it.
     DocEntry* newDoc = new DocEntry{file_name, 1, nullptr};
     Hashnode* newNode = new Hashnode{word, newDoc, 1, table[slot]};
     table[slot] = newNode;
     uniqueWords++;
 
-    if (uniqueWords > table.size() * 3 / 4)    // load factor > 0.75
+    if (uniqueWords > table.size() * 3 / 4)
     {
         rehash();
     }

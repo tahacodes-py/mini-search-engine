@@ -1,5 +1,4 @@
 #include "avl_tree.h"
-#include <cmath>
 #include <algorithm>
 
 int avltree::height(const avlnode* n)
@@ -47,9 +46,8 @@ avlnode* avltree::rotateLeft(avlnode* x)
 
 static bool goesLeft(const ScoredDoc& d, const ScoredDoc& nodeData)
 {
-    const double EPS = 1e-12;
-    if (d.score < nodeData.score - EPS) return true;
-    if (d.score > nodeData.score + EPS) return false;
+    if (d.score != nodeData.score)
+        return d.score < nodeData.score;
     return d.file_name < nodeData.file_name;
 }
 
@@ -59,7 +57,7 @@ avlnode* avltree::insertNode(avlnode* node, const ScoredDoc& d)
         return new avlnode(d);
 
     if (node->data.file_name == d.file_name &&
-        std::fabs(node->data.score - d.score) < 1e-12)
+        node->data.score == d.score)
     {
         return node; // duplicate -> do nothing
     }

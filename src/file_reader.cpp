@@ -19,18 +19,25 @@ vector<string> Tokenize(const string& text)
         }
         else if (c == '\'')
         {
-            continue;                       // join: don't -> dont
+            continue;                       // straight apostrophe: join
+        }
+        else if (c == 0xE2 && i + 2 < text.size() &&
+                 static_cast<unsigned char>(text[i + 1]) == 0x80 &&
+                 (static_cast<unsigned char>(text[i + 2]) == 0x99 ||
+                  static_cast<unsigned char>(text[i + 2]) == 0x98))
+        {
+            i += 2;                         // UTF-8 curly apostrophe: skip & join
+            continue;
         }
         else if (!current.empty())
         {
-            words.push_back(current);       // any other character ends the word
+            if (current.size() > 1 && current.size() <= 40)   // drop 1-letter & >40-letter junk
+                words.push_back(current);
             current.clear();
         }
     }
-    if (!current.empty())
-    {
+    if (!current.empty() && current.size() > 1 && current.size() <= 40)
         words.push_back(current);
-    }
     return words;
 }
 
@@ -42,7 +49,7 @@ bool Read_File(const string& File_Path, hashmap& h, trie& t, vector<DocInfo>& do
         return false;
     }
 
-    int wordCount = 0;                      // counts only words that were indexed
+    int wordCount = 0;
     string line;
     while (getline(file, line))
     {
@@ -56,7 +63,7 @@ bool Read_File(const string& File_Path, hashmap& h, trie& t, vector<DocInfo>& do
 
     if (wordCount > 0)
     {
-        docs.push_back({File_Path, wordCount});   // empty files don't count toward N
+        docs.push_back({File_Path, wordCount});
     }
     return true;
 }
@@ -82,7 +89,7 @@ int Read_Folder(const string& folder_path, hashmap& h, trie& t, vector<DocInfo>&
     {
         if (ec)
         {
-            break;                          // stop cleanly on a filesystem error
+            break;
         }
         if (!it->is_regular_file(ec) || ec)
         {
@@ -102,7 +109,7 @@ int Read_Folder(const string& folder_path, hashmap& h, trie& t, vector<DocInfo>&
         size_t before = docs.size();
         if (Read_File(it->path().string(), h, t, docs) && docs.size() > before)
         {
-            count++;                        // only files that contributed words
+            count++;
         }
     }
     return count;

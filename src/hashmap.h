@@ -33,7 +33,13 @@ public:
     hashmap(const hashmap&) = delete;              // a copy would double-free
     hashmap& operator=(const hashmap&) = delete;
 
+    // Precondition: all insertions for a word from the same file arrive
+    // consecutively (true because Read_File indexes one file completely
+    // before moving to the next). Therefore:
+    //   - if the head of doc_list matches file_name -> freq++ (O(1))
+    //   - otherwise this file is new for the word   -> prepend new DocEntry (O(1))
     void insert(const std::string& word, const std::string& file_name);
+
     const Hashnode* search(const std::string& word) const;   // read-only view
     int get_document_count(const std::string& word) const;
 

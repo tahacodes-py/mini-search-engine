@@ -13,112 +13,115 @@
 using namespace std;
 namespace fs = std::filesystem;
 
-// Find which query term failed (not in hashmap). Returns index, or -1 if all exist.
 static int findMissingTerm(const vector<string>& words, const hashmap& h)
 {
     for (size_t i = 0; i < words.size(); i++)
     {
         if (h.get_document_count(words[i]) == 0)
-        {
             return static_cast<int>(i);
-        }
     }
     return -1;
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    string folder = (argc > 1) ? argv[1] : "data";
+
     hashmap h;
     trie t;
     vector<DocInfo> docs;
 
-    // --- Benchmark: index build time ---
     auto buildStart = chrono::steady_clock::now();
-    int n = Read_Folder("data", h, t, docs);
+    int n = Read_Folder(folder, h, t, docs);
     auto buildEnd = chrono::steady_clock::now();
     double buildMs = chrono::duration<double, milli>(buildEnd - buildStart).count();
 
     if (n < 0)
     {
-        cout << "could not open folder 'data'" << endl;
+        cout << "could not open folder '" << folder << "'\n";
         return 1;
     }
     if (n == 0)
     {
-        cout << "no .txt files found in 'data'" << endl;
+        cout << "no .txt files found in '" << folder << "'\n";
         return 1;
     }
 
-    // filename -> total words, built once so TF-IDF doesn't scan docs
     unordered_map<string, int> fileWordCount;
     fileWordCount.reserve(docs.size() * 2);
+    long long totalWords = 0;
     for (size_t i = 0; i < docs.size(); i++)
     {
         fileWordCount[docs[i].filename] = docs[i].wordCount;
+        totalWords += docs[i].wordCount;
     }
 
-    // --- Startup stats ---
-    cout << "Indexed " << n << " files, " << h.size() << " unique words." << endl;
-    cout << "Build time: " << buildMs << " ms" << endl;
-    cout << "Buckets: " << h.bucket_count()
-         << " | Load factor: " << h.load_factor() << endl;
-    cout << "Type a search (several words = AND), or 'exit' to quit." << endl;
+    cout << "Indexed " << n << " files, " << h.size() << " unique words, "
+         << totalWords << " total words.\n";
+    cout << "Build time: " << buildMs << " ms\n";
+    cout << "Buckets: " << h.bucket_count() << " | Load factor: " << h.load_factor() << "\n";
+    cout << "Commands: :ac <prefix> (autocomplete), :quit (exit)\n";
+    cout << "Search: type words (AND semantics).\n";
 
     string line;
     while (true)
     {
         cout << "\n> ";
         if (!getline(cin, line))
-        {
             break;
+
+        if (line == ":quit" || line == ":q")
+            break;
+
+        if (line.rfind(":ac ", 0) == 0)
+        {
+            string prefix = line.substr(4);
+            auto sugg = t.autocomplete(prefix, 10);
+            cout << "Autocomplete('" << prefix << "'): ";
+            if (sugg.empty())
+                cout << "(none)";
+            else
+                for (size_t i = 0; i < sugg.size(); i++)
+                    cout << sugg[i] << (i + 1 < sugg.size() ? ", " : "");
+            cout << "\n";
+            continue;
         }
 
         vector<string> words = Tokenize(line);
         if (words.empty())
-        {
             continue;
-        }
 
-        if (words.size() == 1 && words[0] == "exit")
-        {
-            break;
-        }
-
-        // --- Benchmark: full query latency (TF-IDF + AVL + Top-K) ---
         auto qStart = chrono::steady_clock::now();
-
         vector<ScoredDoc> r = computeTfIdfMulti(words, h, docs, fileWordCount);
 
         vector<ScoredDoc> sorted;
         if (!r.empty())
         {
             avltree tree;
-            for (size_t i = 0; i < r.size(); i++)
-            {
-                tree.insert(r[i]);
-            }
+            for (const auto& s : r)
+                tree.insert(s);
             sorted = tree.getTopK(10);
         }
-
         auto qEnd = chrono::steady_clock::now();
         double qMs = chrono::duration<double, milli>(qEnd - qStart).count();
 
         if (sorted.empty())
         {
-            cout << "No results. (" << qMs << " ms)" << endl;
-
             int missing = findMissingTerm(words, h);
-            const string& prefix = (missing >= 0) ? words[missing] : words.back();
-
-            vector<string> sugg = t.autocomplete(prefix);
+            if (missing == -1)
+            {
+                cout << "No single document contains all query terms. (" << qMs << " ms)\n";
+                continue;
+            }
+            cout << "No results. (" << qMs << " ms)\n";
+            const string& bad = words[missing];
+            auto sugg = t.autocomplete(bad, 5);
             if (!sugg.empty())
             {
-                cout << "Suggestions for '" << prefix << "': ";
+                cout << "Did you mean: ";
                 for (size_t i = 0; i < sugg.size(); i++)
-                {
                     cout << sugg[i] << (i + 1 < sugg.size() ? ", " : "");
-                }
-                cout << endl;
+                cout << "\n";
             }
             continue;
         }
@@ -127,10 +130,10 @@ int main()
         {
             cout << (i + 1) << ". "
                  << fs::path(sorted[i].file_name).filename().string()
-                 << "  (score " << sorted[i].score << ")" << endl;
+                 << "  (score " << sorted[i].score << ")\n";
         }
         cout << "(" << qMs << " ms, " << sorted.size() << " result"
-             << (sorted.size() == 1 ? "" : "s") << ")" << endl;
+             << (sorted.size() == 1 ? "" : "s") << ")\n";
     }
     return 0;
 }

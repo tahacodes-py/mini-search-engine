@@ -1,1 +1,11 @@
 *.exe
+search
+search.exe
+test.exe
+*.o
+a.out
+search
+search.exe
+test.exe
+*.o
+a.out
