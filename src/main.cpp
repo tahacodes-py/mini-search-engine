@@ -13,6 +13,19 @@
 using namespace std;
 namespace fs = std::filesystem;
 
+// Find which query term failed (not in hashmap). Returns index, or -1 if all exist.
+static int findMissingTerm(const vector<string>& words, const hashmap& h)
+{
+    for (size_t i = 0; i < words.size(); i++)
+    {
+        if (h.get_document_count(words[i]) == 0)
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 int main()
 {
     hashmap h;
@@ -44,7 +57,7 @@ int main()
         fileWordCount[docs[i].filename] = docs[i].wordCount;
     }
 
-    // --- Startup stats (great for README / viva) ---
+    // --- Startup stats ---
     cout << "Indexed " << n << " files, " << h.size() << " unique words." << endl;
     cout << "Build time: " << buildMs << " ms" << endl;
     cout << "Buckets: " << h.bucket_count()
@@ -57,36 +70,50 @@ int main()
         cout << "\n> ";
         if (!getline(cin, line))
         {
-            break;                                   // input closed
+            break;
         }
 
-        // FIX: use Tokenize so queries split identically to indexing
-        // ("well-known" -> "well", "known"; "don't" -> "dont")
         vector<string> words = Tokenize(line);
         if (words.empty())
         {
             continue;
         }
 
-        // 'exit', 'Exit', 'exit!' all quit (Tokenize lowercases + strips punctuation)
         if (words.size() == 1 && words[0] == "exit")
         {
             break;
         }
 
-        // --- Benchmark: per-query latency ---
+        // --- Benchmark: full query latency (TF-IDF + AVL + Top-K) ---
         auto qStart = chrono::steady_clock::now();
+
         vector<ScoredDoc> r = computeTfIdfMulti(words, h, docs, fileWordCount);
+
+        vector<ScoredDoc> sorted;
+        if (!r.empty())
+        {
+            avltree tree;
+            for (size_t i = 0; i < r.size(); i++)
+            {
+                tree.insert(r[i]);
+            }
+            sorted = tree.getTopK(10);
+        }
+
         auto qEnd = chrono::steady_clock::now();
         double qMs = chrono::duration<double, milli>(qEnd - qStart).count();
 
-        if (r.empty())
+        if (sorted.empty())
         {
             cout << "No results. (" << qMs << " ms)" << endl;
-            vector<string> sugg = t.autocomplete(words.back());
+
+            int missing = findMissingTerm(words, h);
+            const string& prefix = (missing >= 0) ? words[missing] : words.back();
+
+            vector<string> sugg = t.autocomplete(prefix);
             if (!sugg.empty())
             {
-                cout << "Suggestions: ";
+                cout << "Suggestions for '" << prefix << "': ";
                 for (size_t i = 0; i < sugg.size(); i++)
                 {
                     cout << sugg[i] << (i + 1 < sugg.size() ? ", " : "");
@@ -95,16 +122,6 @@ int main()
             }
             continue;
         }
-
-        // the AVL tree does the ranking
-        avltree tree;
-        for (size_t i = 0; i < r.size(); i++)
-        {
-            tree.insert(r[i]);
-        }
-
-        // FIX: use getTopK(10) instead of getSorted() + manual slice
-        vector<ScoredDoc> sorted = tree.getTopK(10);
 
         for (size_t i = 0; i < sorted.size(); i++)
         {
